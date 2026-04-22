@@ -1,0 +1,9 @@
+#Ejecutables
+img
+*.exe
+*.out
+*.o
+
+#Imagenes generadas
+*.png
+*.jpg
