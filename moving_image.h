@@ -2,9 +2,18 @@
 #define MOVING_IMG_H
 
 #include "basics.h"
+#include <iostream>
+#include <stack>
+#include <vector>
 
-// Clase que representa una imagen como una colección de 3 matrices siguiendo el
-// esquema de colores RGB
+// Estructura para recordar la accion
+struct Accion {
+    int tipo; // 1: left, 2: right, 3: up, 4: down, 5: rotate
+    int d;    // distancia en pixeles (0 para rotate)
+};
+
+// Clase que representa una imagen como una colección de 3 matrices
+// siguiendo el esquema de colores RGB
 
 class moving_image {
   private:
@@ -12,7 +21,152 @@ class moving_image {
     unsigned char **green_layer; // Capa de tonalidades verdes
     unsigned char **blue_layer;  // Capa de tonalidades azules
 
+    std::stack<Accion> pila_undo;
+    std::stack<Accion> pila_redo;
+    std::vector<Accion> historial;
+    bool grabando;
+    bool limpiando_redo; // no borrar pila redo al rehacer
+
+    void registrar_accion(int tipo, int d) {
+
+        if (grabando) {
+            Accion a = {tipo, d};
+            historial.push_back(a);
+            pila_undo.push(a);
+            if (limpiando_redo) {
+                while (!pila_redo.empty())
+                    pila_redo.pop();
+            }
+        }
+    }
+
   public:
+    void debug_historial() {
+        std::cout << "--- ESTADO INTERNO ---" << std::endl;
+        std::cout << "Acciones en Undo (para deshacer): " << pila_undo.size()
+                  << std::endl;
+        std::cout << "Acciones en Redo (para rehacer): " << pila_redo.size()
+                  << std::endl;
+        std::cout << "Acciones en Historial Total: " << historial.size()
+                  << std::endl;
+        std::cout << "----------------------" << std::endl;
+    }
+
+    // Deshace el último movimiento aplicado
+    void undo() {
+        if (pila_undo.empty())
+            return;
+        Accion a = pila_undo.top();
+        pila_undo.pop();
+
+        grabando = false; // Apagamos grabación para no ensuciar las pilas
+
+        // Ejecutamos el inverso y guardamos el "undo" como UNA sola acción
+        // negativa
+        if (a.tipo == 1) {
+            move_right(a.d);
+            historial.push_back({-1, a.d});
+        } else if (a.tipo == 2) {
+            move_left(a.d);
+            historial.push_back({-2, a.d});
+        } else if (a.tipo == 3) {
+            move_down(a.d);
+            historial.push_back({-3, a.d});
+        } else if (a.tipo == 4) {
+            move_up(a.d);
+            historial.push_back({-4, a.d});
+        } else if (a.tipo == 5) {
+            rotate();
+            rotate();
+            rotate();
+            historial.push_back({-5, 0});
+        }
+
+        grabando = true;
+        pila_redo.push(a);
+    }
+
+    // Rehace el último movimiento eliminado
+    void redo() {
+        if (pila_redo.empty())
+            return;
+        Accion a = pila_redo.top();
+        pila_redo.pop();
+
+        limpiando_redo = false; // Evitamos borrar el futuro
+
+        if (a.tipo == 1)
+            move_left(a.d);
+        else if (a.tipo == 2)
+            move_right(a.d);
+        else if (a.tipo == 3)
+            move_up(a.d);
+        else if (a.tipo == 4)
+            move_down(a.d);
+        else if (a.tipo == 5)
+            rotate();
+
+        limpiando_redo = true;
+    }
+
+    // Repite el último movimiento realizado
+    void repeat() {
+        if (pila_undo.empty())
+            return;
+        Accion a = pila_undo.top();
+
+        if (a.tipo == 1)
+            move_left(a.d);
+        else if (a.tipo == 2)
+            move_right(a.d);
+        else if (a.tipo == 3)
+            move_up(a.d);
+        else if (a.tipo == 4)
+            move_down(a.d);
+        else if (a.tipo == 5)
+            rotate();
+    }
+
+    // Genera la "película" de todos los movimientos
+    void repeat_all() {
+        moving_image peli;
+        peli.grabando = false;
+        peli.draw("frame_0.png");
+
+        for (size_t i = 0; i < historial.size(); i++) {
+            Accion a = historial[i];
+
+            // Acciones normales
+            if (a.tipo == 1)
+                peli.move_left(a.d);
+            else if (a.tipo == 2)
+                peli.move_right(a.d);
+            else if (a.tipo == 3)
+                peli.move_up(a.d);
+            else if (a.tipo == 4)
+                peli.move_down(a.d);
+            else if (a.tipo == 5)
+                peli.rotate();
+
+            // Acciones inversas creadas por el UNDO
+            else if (a.tipo == -1)
+                peli.move_right(a.d);
+            else if (a.tipo == -2)
+                peli.move_left(a.d);
+            else if (a.tipo == -3)
+                peli.move_down(a.d);
+            else if (a.tipo == -4)
+                peli.move_up(a.d);
+            else if (a.tipo == -5) {
+                peli.rotate();
+                peli.rotate();
+                peli.rotate();
+            }
+
+            std::string nombre = "frame_" + std::to_string(i + 1) + ".png";
+            peli.draw(nombre.c_str());
+        }
+    }
     // Constructor de la imagen. Se crea una imagen por defecto
     moving_image() {
         // Reserva de memoria para las 3 matrices RGB
@@ -47,6 +201,8 @@ class moving_image {
                     blue_layer[INIT_Y + i][INIT_X + j] = s_B[i][j];
                 }
             }
+        grabando = true;
+        limpiando_redo = true;
     }
 
     // Destructor de la clase
@@ -68,6 +224,7 @@ class moving_image {
     // Función que similar desplazar la imagen, de manera circular, d pixeles a
     // la izquierda
     void move_left(int d) {
+        d = d % W_IMG;
         unsigned char **tmp_layer = new unsigned char *[H_IMG];
         for (int i = 0; i < H_IMG; i++)
             tmp_layer[i] = new unsigned char[W_IMG];
@@ -114,6 +271,7 @@ class moving_image {
         for (int i = 0; i < H_IMG; i++)
             delete[] tmp_layer[i];
         delete[] tmp_layer;
+        registrar_accion(1, d); // left
     }
 
     void move_right(int d) {
@@ -146,6 +304,7 @@ class moving_image {
         for (int i = 0; i < H_IMG; i++)
             delete[] tmp_layer[i];
         delete[] tmp_layer;
+        registrar_accion(2, d); // derecha
     }
     void move_down(int d) {
         d = d % H_IMG;
@@ -177,6 +336,7 @@ class moving_image {
         for (int i = 0; i < H_IMG; i++)
             delete[] tmp_layer[i];
         delete[] tmp_layer;
+        registrar_accion(4, d); // abajo
     }
 
     void move_up(int d) {
@@ -209,6 +369,7 @@ class moving_image {
         for (int i = 0; i < H_IMG; i++)
             delete[] tmp_layer[i];
         delete[] tmp_layer;
+        registrar_accion(3, d); // abajo
     }
     void rotate() {
         unsigned char **tmp_layer = new unsigned char *[H_IMG];
@@ -275,6 +436,7 @@ class moving_image {
         for (int i = 0; i < H_IMG; i++)
             delete[] tmp_layer[i];
         delete[] tmp_layer;
+        registrar_accion(5, 0); // 5 = rotate (distancia 0 porque solo se rota)
     }
 
   private:
