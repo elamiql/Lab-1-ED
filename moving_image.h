@@ -6,6 +6,14 @@
 #include <stack>
 #include <vector>
 
+/*
+
+NOMBRES:
+- Agustín Salgado Espinoza
+- Ignacio Silva Vera
+
+*/
+
 // Estructura para recordar la accion
 struct Accion {
     int tipo; // 1: left, 2: right, 3: up, 4: down, 5: rotate
@@ -41,28 +49,15 @@ class moving_image {
     }
 
   public:
-    void debug_historial() {
-        std::cout << "--- ESTADO INTERNO ---" << std::endl;
-        std::cout << "Acciones en Undo (para deshacer): " << pila_undo.size()
-                  << std::endl;
-        std::cout << "Acciones en Redo (para rehacer): " << pila_redo.size()
-                  << std::endl;
-        std::cout << "Acciones en Historial Total: " << historial.size()
-                  << std::endl;
-        std::cout << "----------------------" << std::endl;
-    }
-
-    // Deshace el último movimiento aplicado
+    // Deshace el ultimo movimiento aplicado
     void undo() {
         if (pila_undo.empty())
             return;
         Accion a = pila_undo.top();
         pila_undo.pop();
 
-        grabando = false; // Apagamos grabación para no ensuciar las pilas
+        grabando = false;
 
-        // Ejecutamos el inverso y guardamos el "undo" como UNA sola acción
-        // negativa
         if (a.tipo == 1) {
             move_right(a.d);
             historial.push_back({-1, a.d});
@@ -86,14 +81,14 @@ class moving_image {
         pila_redo.push(a);
     }
 
-    // Rehace el último movimiento eliminado
+    // Rehace el ultimo movimiento eliminado
     void redo() {
         if (pila_redo.empty())
             return;
         Accion a = pila_redo.top();
         pila_redo.pop();
 
-        limpiando_redo = false; // Evitamos borrar el futuro
+        limpiando_redo = false;
 
         if (a.tipo == 1)
             move_left(a.d);
@@ -109,7 +104,7 @@ class moving_image {
         limpiando_redo = true;
     }
 
-    // Repite el último movimiento realizado
+    // Repite el ultimo movimiento realizado
     void repeat() {
         if (pila_undo.empty())
             return;
@@ -127,7 +122,6 @@ class moving_image {
             rotate();
     }
 
-    // Genera la "película" de todos los movimientos
     void repeat_all() {
         moving_image peli;
         peli.grabando = false;
